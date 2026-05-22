@@ -18,6 +18,7 @@ struct CanvasRepresentable: NSViewRepresentable {
 
 final class BitmapCanvasView: NSView {
     weak var document: CanvasDocument?
+    private var isTrackingPointer = false
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -29,11 +30,11 @@ final class BitmapCanvasView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let document else { return }
         NSGraphicsContext.current?.shouldAntialias = false
-        NSColor.textBackgroundColor.setFill()
+        NSColor(calibratedWhite: 0.93, alpha: 1).setFill()
         bounds.fill()
 
         let rect = canvasRect(for: document)
-        drawCheckerboard(in: rect, zoom: document.zoom)
+        drawCanvasPaper(in: rect)
 
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current?.imageInterpolation = .none
@@ -52,24 +53,29 @@ final class BitmapCanvasView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard let document, let point = imagePoint(from: event.locationInWindow, document: document) else { return }
         window?.makeFirstResponder(self)
+        isTrackingPointer = true
         document.pointerDown(at: point, modifiers: event.modifierFlags)
         needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let document, let point = imagePoint(from: event.locationInWindow, document: document) else { return }
+        guard let document, isTrackingPointer else { return }
+        let point = imagePointAllowingOutside(from: event.locationInWindow, document: document)
         document.pointerDragged(to: point, modifiers: event.modifierFlags)
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let document, let point = imagePoint(from: event.locationInWindow, document: document) else { return }
+        guard let document, isTrackingPointer else { return }
+        let point = imagePointAllowingOutside(from: event.locationInWindow, document: document)
         document.pointerUp(at: point, modifiers: event.modifierFlags)
+        isTrackingPointer = false
         needsDisplay = true
     }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 {
+            isTrackingPointer = false
             document?.cancelInteraction()
             needsDisplay = true
         } else {
@@ -83,6 +89,21 @@ final class BitmapCanvasView: NSView {
         image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none])
     }
 
+    private func drawCanvasPaper(in rect: CGRect) {
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current?.shouldAntialias = false
+
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
+        shadow.shadowOffset = NSSize(width: 0, height: -3)
+        shadow.shadowBlurRadius = 12
+        shadow.set()
+
+        NSColor.white.setFill()
+        NSBezierPath(rect: rect).fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     private func imagePoint(from windowPoint: CGPoint, document: CanvasDocument) -> CGPoint? {
         let viewPoint = convert(windowPoint, from: nil)
         let rect = canvasRect(for: document)
@@ -90,6 +111,14 @@ final class BitmapCanvasView: NSView {
         let x = floor((viewPoint.x - rect.minX) / document.zoom)
         let y = floor((viewPoint.y - rect.minY) / document.zoom)
         guard x >= 0, y >= 0, x < document.size.width, y < document.size.height else { return nil }
+        return CGPoint(x: x, y: y)
+    }
+
+    private func imagePointAllowingOutside(from windowPoint: CGPoint, document: CanvasDocument) -> CGPoint {
+        let viewPoint = convert(windowPoint, from: nil)
+        let rect = canvasRect(for: document)
+        let x = floor((viewPoint.x - rect.minX) / document.zoom)
+        let y = floor((viewPoint.y - rect.minY) / document.zoom)
         return CGPoint(x: x, y: y)
     }
 
@@ -102,24 +131,6 @@ final class BitmapCanvasView: NSView {
             width: width,
             height: height
         )
-    }
-
-    private func drawCheckerboard(in rect: CGRect, zoom: CGFloat) {
-        let tile = max(8, min(16, 8 * zoom))
-        var y = rect.minY
-        var row = 0
-        while y < rect.maxY {
-            var x = rect.minX
-            var column = 0
-            while x < rect.maxX {
-                ((row + column).isMultiple(of: 2) ? NSColor.windowBackgroundColor : NSColor.controlBackgroundColor).setFill()
-                NSRect(x: x, y: y, width: tile, height: tile).fill()
-                x += tile
-                column += 1
-            }
-            y += tile
-            row += 1
-        }
     }
 
     private func drawSelection(_ selection: CGRect?, canvasRect: CGRect, zoom: CGFloat) {

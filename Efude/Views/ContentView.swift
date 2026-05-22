@@ -18,7 +18,7 @@ struct ContentView: View {
                         minHeight: max(520, document.size.height * document.zoom + 96)
                     )
             }
-            .background(Color(nsColor: .underPageBackgroundColor))
+            .background(Color(nsColor: NSColor(calibratedWhite: 0.93, alpha: 1)))
 
             Divider()
 
