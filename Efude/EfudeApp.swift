@@ -13,5 +13,6 @@ struct EfudeApp: App {
         WindowGroup {
             ContentView()
         }
+        .windowResizability(.contentSize)
     }
 }
