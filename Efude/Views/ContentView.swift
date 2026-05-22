@@ -24,7 +24,6 @@ struct ContentView: View {
 
                 ScrollView([.horizontal, .vertical]) {
                     CanvasRepresentable(document: document)
-                        .id(document.revision)
                         .frame(
                             minWidth: max(900, document.size.width * document.zoom + 96),
                             minHeight: max(620, document.size.height * document.zoom + 96)

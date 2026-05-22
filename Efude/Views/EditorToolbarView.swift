@@ -5,6 +5,8 @@ struct EditorToolbarView: View {
     var newAction: () -> Void
     var openAction: () -> Void
     var saveAction: () -> Void
+    @State private var widthText = "640"
+    @State private var heightText = "480"
 
     var body: some View {
         HStack(spacing: 12) {
@@ -42,6 +44,14 @@ struct EditorToolbarView: View {
             .frame(width: 180)
             .disabled(document.selectedTool != .rectangle && document.selectedTool != .ellipse)
 
+            if document.selectedTool == .text {
+                TextField("Text", text: $document.textValue)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 150)
+                Stepper("\(Int(document.textSize)) pt", value: $document.textSize, in: 8...96, step: 1)
+                    .frame(width: 92)
+            }
+
             HStack(spacing: 8) {
                 Image(systemName: "lineweight")
                     .foregroundStyle(.secondary)
@@ -75,6 +85,42 @@ struct EditorToolbarView: View {
             }
             .help("Zoom In")
 
+            Divider()
+                .frame(height: 22)
+
+            Button {
+                document.cropToSelection()
+                syncSizeFields()
+            } label: {
+                Image(systemName: "crop")
+            }
+            .disabled(document.normalizedSelection == nil)
+            .help("Crop to Selection")
+
+            Button {
+                document.clearSelection()
+            } label: {
+                Image(systemName: "xmark.rectangle")
+            }
+            .disabled(document.normalizedSelection == nil)
+            .help("Clear Selection")
+
+            HStack(spacing: 4) {
+                TextField("W", text: $widthText)
+                    .frame(width: 54)
+                Text("x")
+                    .foregroundStyle(.secondary)
+                TextField("H", text: $heightText)
+                    .frame(width: 54)
+                Button {
+                    applyResize()
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .help("Resize Canvas")
+            }
+            .textFieldStyle(.roundedBorder)
+
             Spacer()
 
             Text(document.lastMessage)
@@ -86,5 +132,20 @@ struct EditorToolbarView: View {
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .onAppear(perform: syncSizeFields)
+        .onChange(of: document.revision) { _, _ in
+            syncSizeFields()
+        }
+    }
+
+    private func syncSizeFields() {
+        widthText = "\(Int(document.size.width))"
+        heightText = "\(Int(document.size.height))"
+    }
+
+    private func applyResize() {
+        guard let width = Int(widthText), let height = Int(heightText) else { return }
+        document.resizeCanvas(width: width, height: height)
+        syncSizeFields()
     }
 }

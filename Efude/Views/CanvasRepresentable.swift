@@ -40,6 +40,9 @@ final class BitmapCanvasView: NSView {
         draw(document.overlay, in: rect)
         NSGraphicsContext.restoreGraphicsState()
 
+        drawSelection(document.normalizedSelection, canvasRect: rect, zoom: document.zoom)
+        drawGridIfNeeded(in: rect, document: document)
+
         NSColor.separatorColor.setStroke()
         NSBezierPath(rect: rect).stroke()
     }
@@ -115,5 +118,41 @@ final class BitmapCanvasView: NSView {
             y += tile
             row += 1
         }
+    }
+
+    private func drawSelection(_ selection: CGRect?, canvasRect: CGRect, zoom: CGFloat) {
+        guard let selection else { return }
+        let rect = CGRect(
+            x: canvasRect.minX + selection.minX * zoom,
+            y: canvasRect.minY + selection.minY * zoom,
+            width: selection.width * zoom,
+            height: selection.height * zoom
+        )
+        NSColor.controlAccentColor.setStroke()
+        let path = NSBezierPath(rect: rect)
+        path.lineWidth = 1
+        path.setLineDash([5, 3], count: 2, phase: 0)
+        path.stroke()
+    }
+
+    private func drawGridIfNeeded(in rect: CGRect, document: CanvasDocument) {
+        guard document.zoom >= 8 else { return }
+        NSColor.separatorColor.withAlphaComponent(0.45).setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = 1 / document.zoom
+
+        for x in 0...Int(document.size.width) {
+            let position = rect.minX + CGFloat(x) * document.zoom
+            path.move(to: CGPoint(x: position, y: rect.minY))
+            path.line(to: CGPoint(x: position, y: rect.maxY))
+        }
+
+        for y in 0...Int(document.size.height) {
+            let position = rect.minY + CGFloat(y) * document.zoom
+            path.move(to: CGPoint(x: rect.minX, y: position))
+            path.line(to: CGPoint(x: rect.maxX, y: position))
+        }
+
+        path.stroke()
     }
 }

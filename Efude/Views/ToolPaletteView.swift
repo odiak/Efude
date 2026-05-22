@@ -33,11 +33,11 @@ struct ToolPaletteView: View {
                 Text("Colors")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                ColorPicker("Stroke", selection: Binding(
+                labeledColorPicker("Stroke", color: Binding(
                     get: { Color(nsColor: document.foregroundColor) },
                     set: { document.foregroundColor = NSColor($0) }
                 ))
-                ColorPicker("Fill", selection: Binding(
+                labeledColorPicker("Fill", color: Binding(
                     get: { Color(nsColor: document.backgroundColor) },
                     set: { document.backgroundColor = NSColor($0) }
                 ))
@@ -47,6 +47,15 @@ struct ToolPaletteView: View {
             Spacer()
         }
         .padding(10)
-        .frame(width: 104)
+        .frame(width: 124)
+    }
+
+    private func labeledColorPicker(_ title: String, color: Binding<Color>) -> some View {
+        HStack {
+            Text(title)
+                .frame(width: 44, alignment: .leading)
+            ColorPicker(title, selection: color)
+                .labelsHidden()
+        }
     }
 }

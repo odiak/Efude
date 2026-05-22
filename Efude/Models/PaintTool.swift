@@ -6,6 +6,8 @@ enum PaintTool: String, CaseIterable, Identifiable {
     case line
     case rectangle
     case ellipse
+    case selection
+    case text
     case fill
     case picker
 
@@ -18,6 +20,8 @@ enum PaintTool: String, CaseIterable, Identifiable {
         case .line: "Line"
         case .rectangle: "Rectangle"
         case .ellipse: "Ellipse"
+        case .selection: "Selection"
+        case .text: "Text"
         case .fill: "Fill"
         case .picker: "Picker"
         }
@@ -30,6 +34,8 @@ enum PaintTool: String, CaseIterable, Identifiable {
         case .line: "line.diagonal"
         case .rectangle: "rectangle"
         case .ellipse: "oval"
+        case .selection: "selection.pin.in.out"
+        case .text: "textformat"
         case .fill: "paintbucket"
         case .picker: "eyedropper"
         }

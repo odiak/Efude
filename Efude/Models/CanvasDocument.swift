@@ -11,6 +11,9 @@ final class CanvasDocument: ObservableObject {
     @Published var backgroundColor: NSColor = .white
     @Published var lineWidth: CGFloat = 4
     @Published var zoom: CGFloat = 1
+    @Published var textValue = "Text"
+    @Published var textSize: CGFloat = 32
+    @Published private(set) var selectionRect: CGRect?
     @Published private(set) var fileURL: URL?
     @Published private(set) var lastMessage = "Untitled 640 x 480"
 
@@ -42,6 +45,7 @@ final class CanvasDocument: ObservableObject {
         overlay = Self.makeBitmap(width: width, height: height)
         Self.fill(bitmap, color: backgroundColor)
         Self.clear(overlay)
+        selectionRect = nil
         fileURL = nil
         markChanged("New canvas \(width) x \(height)")
     }
@@ -57,6 +61,7 @@ final class CanvasDocument: ObservableObject {
         bitmap = nextBitmap
         overlay = Self.makeBitmap(width: source.width, height: source.height)
         Self.clear(overlay)
+        selectionRect = nil
         undoStack.removeAll()
         fileURL = url
         markChanged("Opened \(url.lastPathComponent)")
@@ -82,6 +87,7 @@ final class CanvasDocument: ObservableObject {
         bitmap = previous
         overlay = Self.makeBitmap(width: previous.pixelsWide, height: previous.pixelsHigh)
         Self.clear(overlay)
+        selectionRect = nil
         markChanged("Undo")
     }
 
@@ -100,6 +106,14 @@ final class CanvasDocument: ObservableObject {
             Self.clear(overlay)
             drawPreview(from: point, to: point, modifiers: modifiers)
             markChanged("Preview")
+        case .selection:
+            dragStart = point
+            selectionRect = CGRect(origin: point, size: .zero)
+            markChanged("Selection")
+        case .text:
+            pushUndo()
+            drawText(at: point, value: textValue)
+            markChanged("Text")
         case .fill:
             pushUndo()
             floodFill(at: point, color: color)
@@ -124,7 +138,10 @@ final class CanvasDocument: ObservableObject {
             Self.clear(overlay)
             drawPreview(from: start, to: point, modifiers: modifiers)
             markChanged("Preview")
-        case .fill, .picker:
+        case .selection:
+            selectionRect = clippedRect(rect(from: start, to: point))
+            markChanged("Selection")
+        case .text, .fill, .picker:
             break
         }
     }
@@ -140,7 +157,10 @@ final class CanvasDocument: ObservableObject {
             markChanged(selectedTool.title)
         case .brush, .eraser:
             markChanged(selectedTool.title)
-        case .fill, .picker:
+        case .selection:
+            selectionRect = clippedRect(rect(from: start, to: point))
+            markChanged("Selection")
+        case .text, .fill, .picker:
             break
         }
 
@@ -152,11 +172,57 @@ final class CanvasDocument: ObservableObject {
         dragStart = nil
         lastDragPoint = nil
         Self.clear(overlay)
+        selectionRect = nil
         markChanged("Canceled")
     }
 
     func setZoom(_ nextZoom: CGFloat) {
         zoom = min(16, max(0.25, nextZoom))
+    }
+
+    func resizeCanvas(width: Int, height: Int) {
+        let width = min(4096, max(1, width))
+        let height = min(4096, max(1, height))
+        guard width != bitmap.pixelsWide || height != bitmap.pixelsHigh else { return }
+
+        pushUndo()
+        let nextBitmap = Self.makeBitmap(width: width, height: height)
+        Self.fill(nextBitmap, color: backgroundColor)
+        copyPixels(from: bitmap, to: nextBitmap, rect: CGRect(x: 0, y: 0, width: min(width, bitmap.pixelsWide), height: min(height, bitmap.pixelsHigh)), destination: .zero)
+        bitmap = nextBitmap
+        overlay = Self.makeBitmap(width: width, height: height)
+        Self.clear(overlay)
+        selectionRect = nil
+        markChanged("Resize canvas")
+    }
+
+    func cropToSelection() {
+        guard let selection = normalizedSelection else { return }
+        let width = Int(selection.width)
+        let height = Int(selection.height)
+        guard width > 0, height > 0 else { return }
+
+        pushUndo()
+        let nextBitmap = Self.makeBitmap(width: width, height: height)
+        Self.fill(nextBitmap, color: backgroundColor)
+        copyPixels(from: bitmap, to: nextBitmap, rect: selection, destination: .zero)
+        bitmap = nextBitmap
+        overlay = Self.makeBitmap(width: width, height: height)
+        Self.clear(overlay)
+        selectionRect = nil
+        markChanged("Crop")
+    }
+
+    func clearSelection() {
+        selectionRect = nil
+        markChanged("Selection cleared")
+    }
+
+    var normalizedSelection: CGRect? {
+        guard let selectionRect else { return nil }
+        let clipped = clippedRect(selectionRect.integral)
+        guard clipped.width > 0, clipped.height > 0 else { return nil }
+        return clipped
     }
 
     private func drawPreview(from start: CGPoint, to end: CGPoint, modifiers: NSEvent.ModifierFlags) {
@@ -175,6 +241,21 @@ final class CanvasDocument: ObservableObject {
         default:
             break
         }
+    }
+
+    private func drawText(at point: CGPoint, value: String) {
+        let value = value.isEmpty ? "Text" : value
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: textSize),
+            .foregroundColor: foregroundColor
+        ]
+        let baseline = max(0, CGFloat(bitmap.pixelsHigh) - point.y - textSize)
+        (value as NSString).draw(at: CGPoint(x: point.x, y: baseline), withAttributes: attributes)
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private func drawPath(on target: NSBitmapImageRep, rect: CGRect, oval: Bool) {
@@ -263,6 +344,29 @@ final class CanvasDocument: ObservableObject {
 
     private func contains(x: Int, y: Int) -> Bool {
         x >= 0 && y >= 0 && x < bitmap.pixelsWide && y < bitmap.pixelsHigh
+    }
+
+    private func clippedRect(_ rect: CGRect) -> CGRect {
+        rect.integral.intersection(CGRect(origin: .zero, size: size))
+    }
+
+    private func copyPixels(from source: NSBitmapImageRep, to destination: NSBitmapImageRep, rect: CGRect, destination origin: CGPoint) {
+        let sourceRect = rect.integral
+        let width = Int(min(sourceRect.width, CGFloat(destination.pixelsWide) - origin.x))
+        let height = Int(min(sourceRect.height, CGFloat(destination.pixelsHigh) - origin.y))
+        guard width > 0, height > 0 else { return }
+
+        for y in 0..<height {
+            for x in 0..<width {
+                let sourceX = Int(sourceRect.minX) + x
+                let sourceY = Int(sourceRect.minY) + y
+                let destinationX = Int(origin.x) + x
+                let destinationY = Int(origin.y) + y
+                if let color = source.colorAt(x: sourceX, y: sourceY) {
+                    destination.setColor(color, atX: destinationX, y: destinationY)
+                }
+            }
+        }
     }
 
     private func pushUndo() {
