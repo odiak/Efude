@@ -28,6 +28,7 @@ final class BitmapCanvasView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let document else { return }
+        NSGraphicsContext.current?.shouldAntialias = false
         NSColor.textBackgroundColor.setFill()
         bounds.fill()
 
@@ -36,6 +37,7 @@ final class BitmapCanvasView: NSView {
 
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current?.imageInterpolation = .none
+        NSGraphicsContext.current?.shouldAntialias = false
         draw(document.bitmap, in: rect)
         draw(document.overlay, in: rect)
         NSGraphicsContext.restoreGraphicsState()
@@ -73,6 +75,13 @@ final class BitmapCanvasView: NSView {
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard let document else { return }
+        let scale = max(0.1, 1 + event.magnification)
+        document.setZoom(document.zoom * scale)
+        needsDisplay = true
     }
 
     private func draw(_ bitmap: NSBitmapImageRep, in rect: CGRect) {
@@ -137,6 +146,7 @@ final class BitmapCanvasView: NSView {
 
     private func drawGridIfNeeded(in rect: CGRect, document: CanvasDocument) {
         guard document.zoom >= 8 else { return }
+        NSGraphicsContext.current?.shouldAntialias = false
         NSColor.separatorColor.withAlphaComponent(0.45).setStroke()
         let path = NSBezierPath()
         path.lineWidth = 1 / document.zoom

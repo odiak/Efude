@@ -50,6 +50,23 @@ final class CanvasDocument: ObservableObject {
         markChanged("New canvas \(width) x \(height)")
     }
 
+    func newCanvasFromClipboard() throws {
+        guard let image = NSImage(pasteboard: .general),
+              let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            throw EfudeError.clipboardImageMissing
+        }
+
+        pushUndo()
+        let nextBitmap = Self.makeBitmap(width: source.width, height: source.height)
+        Self.drawImage(source, into: nextBitmap)
+        bitmap = nextBitmap
+        overlay = Self.makeBitmap(width: source.width, height: source.height)
+        Self.clear(overlay)
+        selectionRect = nil
+        fileURL = nil
+        markChanged("New from clipboard")
+    }
+
     func openImage(from url: URL) throws {
         guard let image = NSImage(contentsOf: url),
               let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -248,6 +265,8 @@ final class CanvasDocument: ObservableObject {
         guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
+        context.shouldAntialias = false
+        context.cgContext.setShouldAntialias(false)
 
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: textSize),
@@ -263,6 +282,8 @@ final class CanvasDocument: ObservableObject {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
         let cgContext = context.cgContext
+        context.shouldAntialias = false
+        cgContext.setShouldAntialias(false)
         cgContext.translateBy(x: 0, y: CGFloat(target.pixelsHigh))
         cgContext.scaleBy(x: 1, y: -1)
 
@@ -291,6 +312,8 @@ final class CanvasDocument: ObservableObject {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
         let cgContext = context.cgContext
+        context.shouldAntialias = false
+        cgContext.setShouldAntialias(false)
         cgContext.translateBy(x: 0, y: CGFloat(target.pixelsHigh))
         cgContext.scaleBy(x: 1, y: -1)
 
@@ -443,6 +466,8 @@ final class CanvasDocument: ObservableObject {
         guard let context = NSGraphicsContext(bitmapImageRep: target) else { return }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
+        context.shouldAntialias = false
+        context.cgContext.setShouldAntialias(false)
         context.cgContext.interpolationQuality = .none
         context.cgContext.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         NSGraphicsContext.restoreGraphicsState()
@@ -459,12 +484,14 @@ final class CanvasDocument: ObservableObject {
 }
 
 enum EfudeError: LocalizedError {
+    case clipboardImageMissing
     case imageLoadFailed
     case imageSaveFailed
     case missingDestination
 
     var errorDescription: String? {
         switch self {
+        case .clipboardImageMissing: "The clipboard does not contain an image."
         case .imageLoadFailed: "The image could not be opened."
         case .imageSaveFailed: "The image could not be saved."
         case .missingDestination: "Choose a save location first."
