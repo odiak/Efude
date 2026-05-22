@@ -47,16 +47,28 @@ struct ContentView: View {
 
     private var statusBar: some View {
         HStack(spacing: 8) {
-            Picker("Zoom", selection: Binding(
-                get: { Int(document.zoom * 100) },
-                set: { document.setZoom(CGFloat($0) / 100) }
-            )) {
-                ForEach([25, 50, 100, 200, 400, 800, 1600], id: \.self) { value in
-                    Text("\(value)%").tag(value)
+            HStack(spacing: 4) {
+                Button {
+                    document.setZoom(document.zoom / 2)
+                } label: {
+                    Image(systemName: "minus.magnifyingglass")
                 }
+                .buttonStyle(.borderless)
+                .help("Zoom Out")
+
+                Text("\(Int((document.zoom * 100).rounded()))%")
+                    .monospacedDigit()
+                    .frame(width: 48)
+
+                Button {
+                    document.setZoom(document.zoom * 2)
+                } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+                .help("Zoom In")
             }
-            .labelsHidden()
-            .frame(width: 86)
+            .frame(width: 96)
 
             Spacer()
 
