@@ -77,13 +77,6 @@ final class BitmapCanvasView: NSView {
         }
     }
 
-    override func magnify(with event: NSEvent) {
-        guard let document else { return }
-        let scale = max(0.1, 1 + event.magnification)
-        document.setZoom(document.zoom * scale)
-        needsDisplay = true
-    }
-
     private func draw(_ bitmap: NSBitmapImageRep, in rect: CGRect) {
         let image = NSImage(size: CGSize(width: bitmap.pixelsWide, height: bitmap.pixelsHigh))
         image.addRepresentation(bitmap)
